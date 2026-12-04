@@ -1,0 +1,46 @@
+name: repro
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+env:
+  NIGHTLY: "2.17.0.dev20261203+cpu"
+
+jobs:
+  windows-tox:
+    name: windows / tox / py${{ matrix.python }} / ${{ matrix.variant }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+        variant: [release, fixed]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install tox
+      - run: tox -e ${{ matrix.variant }}
+
+  linux-docker:
+    name: linux / docker --user 12345 / py${{ matrix.python }} / ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+        variant: [release, fixed]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install torch as root
+        run: |
+          if [ "${{ matrix.variant }}" = release ]; then
+            spec="torch==2.13.0"; index=https://download.pytorch.org/whl/cpu; post=true
+          else
+            spec="torch==${NIGHTLY}"; index=https://download.pytorch.org/whl/nightly/cpu; post="python /w/apply_fix.py"
+          fi
+          docker run --name setup -v "$PWD:/w:ro" python:${{ matrix.python }}-slim \
+            bash -c "pip install --no-cache-dir --pre --index-url $index '$spec' && $post"
+          docker commit setup repro
+      - name: Run as a uid with no /etc/passwd entry
+        run: docker run --rm --user 12345 -v "$PWD:/w:ro" -w /w repro python repro.py
