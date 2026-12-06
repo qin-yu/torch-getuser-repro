@@ -42,5 +42,7 @@ jobs:
           docker run --name setup -v "$PWD:/w:ro" python:${{ matrix.python }}-slim \
             bash -c "pip install --no-cache-dir --pre --index-url $index '$spec' && $post"
           docker commit setup repro
+      - name: collect_env as a uid with no /etc/passwd entry
+        run: docker run --rm --user 12345 -v "$PWD:/w:ro" -w /w repro python -m torch.utils.collect_env || true
       - name: Run as a uid with no /etc/passwd entry
         run: docker run --rm --user 12345 -v "$PWD:/w:ro" -w /w repro python repro.py
